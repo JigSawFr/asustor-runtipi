@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+*.sh text eol=lf
+*.sha256 text eol=lf
+apk/CONTROL/tipi-compose.yml text eol=lf

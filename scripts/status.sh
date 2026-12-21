@@ -5,7 +5,7 @@
 set -eu
 
 RUNTIPI_PATH="/share/Docker/RunTipi"
-PKG_DIR="${APKG_PKG_DIR:-/usr/local/AppCentral/runtipi}"
+PKG_DIR="${APKG_PKG_DIR:-/usr/local/AppCentral/io.runtipi}"
 
 echo "📋 Runtipi Status Report"
 echo "========================"
@@ -19,7 +19,9 @@ else
 fi
 
 # Service status
-if pgrep -f runtipi-cli >/dev/null 2>&1; then
+if ! running=$(docker ps --filter 'name=^/runtipi$' --format '{{.Names}}'); then
+    echo "Service: unable to check Docker"
+elif [ "$running" = runtipi ]; then
     echo "Service: ✅ running"
 else
     echo "Service: ⏹️  stopped"
@@ -51,8 +53,8 @@ fi
 # Last log entries
 echo ""
 echo "Recent Package Logs:"
-if [ -f "$RUNTIPI_PATH/logs/runtipi-package.log" ]; then
-    tail -n 5 "$RUNTIPI_PATH/logs/runtipi-package.log" | sed 's/^/  /'
+if [ -f "$RUNTIPI_PATH/logs/package.log" ]; then
+    tail -n 5 "$RUNTIPI_PATH/logs/package.log" | sed 's/^/  /'
 else
     echo "  (no logs found)"
 fi

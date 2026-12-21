@@ -31,12 +31,12 @@
 │   └── ...
 ├── build/                # Build tools (Python 3.7+)
 │   ├── build.py          # APK builder (v1.5.0)
-│   ├── package-notes.md  # ASUSTOR-specific changelog notes
+│   ├── package-notes.md  # Historical packaging notes
 │   └── ...
-├── scripts/              # Utility scripts (Bash)
+├── scripts/              # Shell helpers packaged under scripts/; Python tools stay local
 ├── releases/             # Built packages (git-ignored)
 │   └── dev/              # Dev builds (auto-cleaned)
-├── CHANGELOG.md          # Auto-generated changelog
+├── CHANGELOG.md          # Source changelog copied to the APK
 └── LICENSE               # MIT license (auto-synced to APK)
 ```
 
@@ -129,25 +129,9 @@ python build/version-manager.py --tags
 
 ## 📝 Changelog Generation
 
-The changelog is **auto-generated** during build from:
-
-| Source | Description |
-|--------|-------------|
-| 🌐 GitHub Releases | Runtipi upstream release notes |
-| 📦 Package Notes | ASUSTOR-specific changes (`build/package-notes.md`) |
-
-### Package Notes Format
-
-```markdown
-# build/package-notes.md
-
-## Current
-- Added: New feature for this release
-- Fixed: Bug fix description
-
-## [4.6.5]
-- Previous version notes (for history)
-```
+Edit `CHANGELOG.md` for package fixes. The builder copies it to
+`apk/CONTROL/changelog.txt`; commit both files. Upstream sync adds a
+version entry to the source changelog before building.
 
 ### Output Files
 
@@ -158,9 +142,31 @@ The changelog is **auto-generated** during build from:
 
 ### License Sync
 
-The `LICENSE` file is automatically:
-- ✅ Copied to `apk/CONTROL/license.txt` during build
-- ✅ Updated with current year (e.g., 2023 → 2025)
+The builder copies `LICENSE` to `apk/CONTROL/license.txt` without modifying
+the original copyright notice.
+
+### CLI verification and package revisions
+
+`apk/CONTROL/cli.sha256` pins both official CLI archives. For a new base
+release, review the `digest` fields on the upstream GitHub release assets
+and update both lines (`<sha256>  vX.Y.Z/<asset>.tar.gz`). Upstream sync
+does this automatically. The build rejects missing or mismatched entries;
+post-install checks the selected archive with `sha256sum` before extraction.
+Never refresh pins just to work around a download failure.
+
+Package revisions keep the upstream CLI and Docker tag. Sync ignores a
+revision when comparing upstream versions and will not downgrade it.
+Revision tags are published as prereleases.
+
+### Lifecycle regression checks
+
+Run `sh tests/lifecycle.sh` from the repository root. It tests temporary
+configuration and stand-in Docker commands without touching NAS data. CI
+also enforces ShellCheck warnings and errors. Before release, test the APK
+on ADM with custom ports, an incomplete installation, a failed backup and
+an existing Cloudflare setup. The Cloudflare helper uses the package template
+`apk/CONTROL/tipi-compose.yml`; keep custom overrides outside automatic edits.
+The Docker cleanup helper reports disk usage only.
 
 ---
 

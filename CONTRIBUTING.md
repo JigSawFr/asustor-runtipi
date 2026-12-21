@@ -49,7 +49,7 @@ asustor-runtipi/
 │   └── *.sh                 # Other lifecycle scripts
 ├── build/                   # Build tools (Python)
 │   ├── build.py             # APK builder (v1.5.0)
-│   ├── package-notes.md     # ASUSTOR-specific changelog
+│   ├── package-notes.md     # Historical packaging notes
 │   ├── version-manager.py   # Version management
 │   └── docker-images.py     # Docker image sync
 ├── scripts/                 # Utility scripts
@@ -116,16 +116,8 @@ chore: update dependencies
 
 ### 📝 Updating the Changelog
 
-Add your changes to `build/package-notes.md` under `## Current`:
-
-```markdown
-## Current
-- Added: Your new feature
-- Fixed: Bug you fixed
-- Improved: Enhancement description
-```
-
-> 💡 The changelog is auto-generated during build.
+Add your changes to `CHANGELOG.md` under the target package revision.
+The builder copies it to `apk/CONTROL/changelog.txt`. Commit both files.
 
 ---
 
@@ -135,7 +127,7 @@ Add your changes to `build/package-notes.md` under `## Current`:
 
 1. 🌿 **Create a feature branch** from `main`
 2. ✏️ **Make your changes** following the coding standards
-3. 📝 **Update `build/package-notes.md`** with your changes
+3. 📝 **Update `CHANGELOG.md`** with your changes
 4. 🧪 **Test locally** with `python build/build.py --dev`
 5. 📤 **Push and create a PR**
 6. ⏳ **Wait for CI checks** to pass
@@ -150,7 +142,7 @@ Add your changes to `build/package-notes.md` under `## Current`:
 | 📄 Line endings | All scripts have Unix line endings (LF, not CRLF) |
 | 📋 config.json | Valid JSON format |
 | 🔨 Build | Build succeeds locally (`python build/build.py --dev`) |
-| 📝 Changelog | Updated (`build/package-notes.md`) |
+| 📝 Changelog | Updated `CHANGELOG.md` and its APK copy |
 | 📚 Docs | Documentation updated if needed |
 
 ---

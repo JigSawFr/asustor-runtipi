@@ -22,7 +22,6 @@ import json
 import re
 import hashlib
 import struct
-from datetime import datetime
 from pathlib import Path
 
 __version__ = '1.5.0'
@@ -106,24 +105,14 @@ def update_changelog(version: str, package_version: str = None, is_dev: bool = F
 
 
 def copy_license():
-    """Copy LICENSE to apk/CONTROL/license.txt with current year."""
+    """Copy the original license without changing its copyright notice."""
     if not LICENSE_SRC.exists():
         print_warn("LICENSE file not found, skipping")
         return
     
     content = LICENSE_SRC.read_text(encoding='utf-8')
     
-    # Update copyright year to current year
-    current_year = datetime.now().year
-    content = re.sub(r'Copyright \(c\) \d{4}', f'Copyright (c) {current_year}', content)
-    
     LICENSE_TXT.write_text(content, encoding='utf-8', newline='\n')
-    
-    # Also update source LICENSE if year changed
-    original = LICENSE_SRC.read_text(encoding='utf-8')
-    if original != content:
-        LICENSE_SRC.write_text(content, encoding='utf-8', newline='\n')
-        print_info(f"Updated copyright year to {current_year}")
 
 
 # ============================================================================
@@ -195,7 +184,7 @@ class ApkBuilder:
                     '65xx', '66xx', '67xx', '68xx', '71xx', '72xx', '1axx', '3axx', '12xx']
     
     # Required control files (per ASUSTOR specification)
-    REQUIRED_CONTROL_FILES = ['config.json', 'icon.png']
+    REQUIRED_CONTROL_FILES = ['config.json', 'icon.png', 'cli.sha256', 'tipi-compose.yml']
     
     # Optional but recommended control files
     OPTIONAL_CONTROL_FILES = [
@@ -325,6 +314,14 @@ class ApkBuilder:
         version = config['general']['version']
         if not self.VALID_VERSION_PATTERN.match(version):
             print_warn(f"Version '{version}' may not follow semantic versioning (X.Y.Z)")
+
+        base = re.sub(r'\.r\d+$', '', version)
+        checksums = (self.control_dir / 'cli.sha256').read_text(encoding='ascii').splitlines()
+        expected = {f'v{base}/runtipi-cli-linux-{arch}.tar.gz' for arch in ('aarch64', 'x86_64')}
+        assets = {line.split('  ')[1] for line in checksums if re.fullmatch(r'[0-9a-f]{64}  \S+', line)}
+        if len(checksums) != 2 or assets != expected:
+            print_error(f"Expected CLI SHA-256 digests for both v{base} assets in CONTROL/cli.sha256")
+            return False
         
         # Validate firmware format (warning only)
         firmware = config['general']['firmware']
@@ -352,8 +349,8 @@ class ApkBuilder:
         """Convert all shell and python scripts to Unix line endings."""
         print_info("Converting scripts to Unix line endings...")
         
-        # Convert scripts in CONTROL (.sh and .py)
-        for pattern in ['*.sh', '*.py']:
+        # The installer reads these files with POSIX shell tools.
+        for pattern in ['*.sh', '*.py', 'cli.sha256', 'tipi-compose.yml']:
             for script_file in self.control_dir.glob(pattern):
                 if convert_to_unix_line_endings(script_file):
                     print(f"{Colors.GRAY}   📄 {script_file.name}{Colors.RESET}")
@@ -500,9 +497,7 @@ class ApkBuilder:
         print_info(f"Temp directory: {temp_dir}")
         
         try:
-            # Generate changelog (fetch GitHub release notes + package notes)
-            # Extract base version for GitHub API (remove .devN or .rN suffix)
-            base_version = re.sub(r'\.[dr][ev]*\d+$', '', original_version)
+            base_version = re.sub(r'\.r\d+$', '', original_version)
             update_changelog(base_version, version, is_dev_build)
             
             # Copy license file
@@ -525,7 +520,13 @@ class ApkBuilder:
             # Create data.tar.gz (excluding CONTROL and bin directories)
             print_info("Creating data.tar.gz...")
             data_tar = temp_dir / self.APK_CONTENTS['data']
-            self.create_tar_gz(data_tar, self.apk_dir, exclude_dirs=['CONTROL', 'bin'])
+            data_dir = temp_dir / 'data'
+            shutil.copytree(self.apk_dir, data_dir, ignore=shutil.ignore_patterns('CONTROL', 'bin'))
+            scripts_dir = data_dir / 'scripts'
+            scripts_dir.mkdir(exist_ok=True)
+            for script in (self.source_dir / 'scripts').glob('*.sh'):
+                shutil.copyfile(script, scripts_dir / script.name)
+            self.create_tar_gz(data_tar, data_dir)
             print_success("Created data.tar.gz")
             
             # Create APK (ZIP format)

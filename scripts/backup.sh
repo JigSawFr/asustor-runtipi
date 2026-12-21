@@ -4,6 +4,7 @@
 # Usage: backup.sh [--full] [--destination DIR] [--max N] [--quiet]
 # ============================================================================
 set -eu
+umask 077
 
 RUNTIPI_PATH="/share/Docker/RunTipi"
 BACKUP_DIR="${RUNTIPI_BACKUP_PATH:-$RUNTIPI_PATH/backup}"
@@ -67,7 +68,7 @@ fi
 
 # Create backup
 # shellcheck disable=SC2086
-if tar czf "$DEST" $EXISTING 2>/dev/null; then
+if tar czf "$DEST.tmp" $EXISTING && mv "$DEST.tmp" "$DEST"; then
     SIZE=$(du -h "$DEST" | cut -f1)
     [ "$QUIET" = false ] && echo "✅ Backup created: $DEST ($SIZE)"
     
@@ -75,6 +76,7 @@ if tar czf "$DEST" $EXISTING 2>/dev/null; then
     find "$BACKUP_DIR" -name "runtipi-backup-*.tar.gz" -type f 2>/dev/null | \
         sort -r | tail -n +"$((MAX_BACKUPS + 1))" | while read -r old; do rm -f "$old"; done
 else
+    rm -f "$DEST.tmp"
     echo "❌ Backup failed"
     exit 1
 fi

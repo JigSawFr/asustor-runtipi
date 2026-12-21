@@ -70,7 +70,7 @@ log_section() {
 # ADM INTEGRATION
 # ============================================================================
 # Notify ADM admin via system notification (if available)
-notify_admin() {
+notify_runtipi_admin() {
     msg="$1"
     if command -v /usr/syno/bin/synodsmnotify >/dev/null 2>&1; then
         # Synology-style notification (shouldn't be on ASUSTOR but just in case)
@@ -78,7 +78,7 @@ notify_admin() {
     fi
     # ASUSTOR notification method (if it exists in future ADM versions)
     if command -v notify_admin >/dev/null 2>&1; then
-        notify_admin -t "Runtipi" -m "$msg" 2>/dev/null || true
+        notify_admin -t "Runtipi" -m "$msg" 2>/dev/null || log_warn "ADM notification failed"
     fi
     # Always log the notification
     log_warn "NOTIFICATION: $msg"
@@ -134,17 +134,18 @@ sync_to_appcentral() {
     pkg_dir="${1:-$APKG_PKG_DIR}"
     # Use explicit if/then to avoid shell syntax issues with && on BusyBox
     if [ -f "$RUNTIPI_PATH/.env" ]; then
-        cp -f "$RUNTIPI_PATH/.env" "$pkg_dir/.env" 2>/dev/null || true
+        (umask 077; cp -f "$RUNTIPI_PATH/.env" "$pkg_dir/.env")
+        chmod 600 "$pkg_dir/.env"
     fi
     if [ -d "$RUNTIPI_PATH/traefik/" ]; then
-        cp -rf "$RUNTIPI_PATH/traefik/" "$pkg_dir/traefik/" 2>/dev/null || true
+        cp -Rf "$RUNTIPI_PATH/traefik" "$pkg_dir/"
     fi
     if [ -e "$RUNTIPI_PATH/state" ]; then
-        cp -rf "$RUNTIPI_PATH/state" "$pkg_dir/" 2>/dev/null || true
+        cp -Rf "$RUNTIPI_PATH/state" "$pkg_dir/"
     fi
     if [ -f "$RUNTIPI_PATH/user-config/tipi-compose.yml" ]; then
         mkdir -p "$pkg_dir/user-config"
-        cp -f "$RUNTIPI_PATH/user-config/tipi-compose.yml" "$pkg_dir/user-config/tipi-compose.yml" 2>/dev/null || true
+        copy_compose "$RUNTIPI_PATH" "$pkg_dir"
     fi
     log_info "Synced persistent files to $pkg_dir"
 }
@@ -157,16 +158,26 @@ sync_to_runtipi() {
         cp -f "$pkg_dir/.env" "$RUNTIPI_PATH/.env" 2>/dev/null || true
     fi
     if [ -d "$pkg_dir/traefik/" ]; then
-        cp -rf "$pkg_dir/traefik/" "$RUNTIPI_PATH/traefik/" 2>/dev/null || true
+        cp -Rf "$pkg_dir/traefik" "$RUNTIPI_PATH/"
     fi
     if [ -e "$pkg_dir/state" ]; then
-        cp -rf "$pkg_dir/state" "$RUNTIPI_PATH/" 2>/dev/null || true
+        cp -Rf "$pkg_dir/state" "$RUNTIPI_PATH/"
     fi
     if [ -f "$pkg_dir/user-config/tipi-compose.yml" ]; then
         mkdir -p "$RUNTIPI_PATH/user-config"
-        cp -f "$pkg_dir/user-config/tipi-compose.yml" "$RUNTIPI_PATH/user-config/tipi-compose.yml" 2>/dev/null || true
+        copy_compose "$pkg_dir" "$RUNTIPI_PATH"
     fi
     log_info "Synced persistent files to $RUNTIPI_PATH"
+}
+
+copy_compose() {
+    source_file="$1/user-config/tipi-compose.yml"
+    target_file="$2/user-config/tipi-compose.yml"
+    chmod 600 "$source_file"
+    if [ -f "$target_file" ]; then
+        chmod 600 "$target_file"
+    fi
+    cp -f "$source_file" "$target_file"
 }
 
 # ============================================================================
@@ -247,11 +258,27 @@ check_port_available() {
     return 0
 }
 
+read_port() {
+    awk -F= -v key="$1" -v fallback="$2" '
+        $1 == key {
+            if (++count > 1 || NF != 2 || $2 !~ /^[1-9][0-9]*$/ || $2 > 65535) exit 1
+            value = $2
+        }
+        END { print count ? value : fallback }
+    ' "$APKG_PKG_DIR/.env"
+}
+
 check_required_ports() {
-    for port in 8880 4443; do
+    if ! http_port=$(read_port NGINX_PORT 8880) ||
+        ! https_port=$(read_port NGINX_PORT_SSL 4443) ||
+        [ "$http_port" = "$https_port" ]; then
+        log_error "Expected distinct NGINX_PORT and NGINX_PORT_SSL values from 1 to 65535 in .env"
+        return 1
+    fi
+    for port in "$http_port" "$https_port"; do
         if ! check_port_available "$port"; then
             log_error "Port $port is already in use"
-            notify_admin "Runtipi failed to start: port $port is already in use."
+            notify_runtipi_admin "Runtipi failed to start: port $port is already in use."
             return 1
         fi
     done
@@ -270,7 +297,12 @@ create_backup() {
     
     if [ -d "$RUNTIPI_PATH" ]; then
         cd "$RUNTIPI_PATH" || return 1
-        if tar czf "$backup_path" .env state traefik user-config 2>/dev/null; then
+        set --
+        for item in .env state traefik user-config; do
+            if [ -e "$item" ]; then set -- "$@" "$item"; fi
+        done
+        if [ "$#" -gt 0 ] && (umask 077; tar czf "$backup_path.tmp" "$@") 2>> "$RUNTIPI_LOG" &&
+            mv "$backup_path.tmp" "$backup_path"; then
             log_success "Backup created: $backup_path"
             # Cleanup old backups
             ls -1t "$RUNTIPI_BACKUP_DIR"/runtipi-backup-*.tar.gz 2>/dev/null | \
@@ -280,6 +312,7 @@ create_backup() {
             return 0
         fi
     fi
+    rm -f "$backup_path.tmp"
     log_warn "Backup failed or no data to backup"
     return 1
 }
@@ -317,6 +350,11 @@ rotate_logs() {
 # ============================================================================
 secure_permissions() {
     # Secure sensitive files (read/write for owner only)
+    for root in "$APKG_PKG_DIR" "$RUNTIPI_PATH"; do
+        if [ -f "$root/user-config/tipi-compose.yml" ]; then
+            chmod 600 "$root/user-config/tipi-compose.yml"
+        fi
+    done
     chmod 600 "$APKG_PKG_DIR/.env" 2>/dev/null || true
     chmod 600 "$RUNTIPI_PATH/.env" 2>/dev/null || true
     chmod 600 "$RUNTIPI_PATH/state/settings.json" 2>/dev/null || true

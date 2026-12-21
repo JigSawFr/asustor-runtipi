@@ -36,8 +36,8 @@ jobs:
           echo "current=$CURRENT" >> $GITHUB_OUTPUT
           
           # Latest upstream
-          DATA=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/runtipi/runtipi/releases/latest)
-          LATEST=$(echo "$DATA" | jq -r '.tag_name' | sed 's/^v//')
+          DATA=$(curl -fsS -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/runtipi/runtipi/releases/latest)
+          LATEST=$(jq -er '.tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v")' <<< "$DATA")
           URL=$(echo "$DATA" | jq -r '.html_url')
           echo "$DATA" | jq -r '.body' | head -50 > /tmp/notes.md
           
@@ -46,13 +46,20 @@ jobs:
           echo "📦 Current: $CURRENT → Latest: $LATEST"
           
           # Check if update needed
-          if [ "${{ github.event.inputs.force }}" = "true" ] || \
-             ([ "$CURRENT" != "$LATEST" ] && [ -n "$LATEST" ] && [ "$LATEST" != "null" ]); then
+          BASE="${CURRENT%.r*}"
+          NEWEST=$(printf '%s\n' "$BASE" "$LATEST" | sort -V | tail -1)
+          if { [ "$NEWEST" = "$LATEST" ] && [ "$BASE" != "$LATEST" ]; } ||
+             { [ "$CURRENT" = "$LATEST" ] && [ "${{ github.event.inputs.force }}" = "true" ]; }; then
             # Check if tag already exists
             if git rev-parse "v$LATEST" >/dev/null 2>&1; then
               echo "update=false" >> $GITHUB_OUTPUT
               echo "⚠️ Tag v$LATEST already exists"
             else
+              jq -er '
+                .tag_name as $tag | .assets[] |
+                select(.name == "runtipi-cli-linux-x86_64.tar.gz" or .name == "runtipi-cli-linux-aarch64.tar.gz") |
+                "\(.digest | ltrimstr("sha256:"))  \($tag)/\(.name)"
+              ' <<< "$DATA" > apk/CONTROL/cli.sha256
               echo "update=true" >> $GITHUB_OUTPUT
               echo "🔔 Update available"
             fi
@@ -79,14 +86,14 @@ jobs:
           
           # Update changelog
           {
-            head -1 apk/CONTROL/changelog.txt
+            head -1 CHANGELOG.md
             echo ""
             echo "## [$VERSION] - $DATE"
             echo "- Core: Runtipi v$VERSION release"
             echo ""
-            tail -n +2 apk/CONTROL/changelog.txt
-          } > /tmp/changelog.txt
-          mv /tmp/changelog.txt apk/CONTROL/changelog.txt
+            tail -n +2 CHANGELOG.md
+          } > "$RUNNER_TEMP/changelog.md"
+          mv "$RUNNER_TEMP/changelog.md" CHANGELOG.md
 
       - name: Build packages
         if: steps.check.outputs.update == 'true'
@@ -101,7 +108,7 @@ jobs:
           VERSION="${{ steps.check.outputs.latest }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add apk/CONTROL/config.json apk/CONTROL/changelog.txt
+          git add apk/CONTROL/config.json apk/CONTROL/cli.sha256 apk/CONTROL/changelog.txt CHANGELOG.md
           git commit -m "chore: update to Runtipi v$VERSION"
           git push origin HEAD:main
           git tag -a "v$VERSION" -m "Runtipi $VERSION for ASUSTOR"

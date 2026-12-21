@@ -1,7 +1,6 @@
 # ASUSTOR Package Notes
 
-Package-specific notes used to generate the changelog.
-These notes are combined with Runtipi GitHub release notes.
+Historical package notes. Record new changes in [CHANGELOG.md](../CHANGELOG.md).
 
 ## 4.6.5.r1 (2025-12-10)
 

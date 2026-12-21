@@ -215,6 +215,10 @@ NGINX_PORT=8080
 NGINX_PORT_SSL=8443
 ```
 
+Use two different, unused TCP ports from 1 to 65535. App Central checks the
+configured values on startup; the ADM shortcut still uses the packaged defaults.
+For this example, browse to `http://NAS_IP:8080` or `https://NAS_IP:8443`.
+
 ---
 
 ## 💾 Backup & Restore
@@ -223,6 +227,12 @@ NGINX_PORT_SSL=8443
 
 Runtipi automatically creates a backup before each upgrade:
 `/share/Docker/RunTipi/backup/runtipi-pre-upgrade-*.tar.gz`
+
+The archive contains whichever of `.env`, `state/`, `traefik/` and
+`user-config/` exist, **not** application data or a PostgreSQL dump. The
+last three complete archives are kept. A failed backup stops the upgrade:
+check free space, permissions and `logs/package.log` before retrying.
+Keep backups private; they can contain credentials. Restore only trusted archives.
 
 ### Manual Backup
 
@@ -259,19 +269,30 @@ Get wildcard SSL certificates without exposing ports 80/443:
 1. **Create Cloudflare API Token** at https://dash.cloudflare.com/profile/api-tokens
    - Permission: `Zone:DNS:Edit`
 
-2. **Run the helper script**:
+2. **Run the helper script** using a private file containing just the token
+   (mode `0600`). This keeps the token out of shell history and process arguments:
 ```bash
 /volume1/.@plugins/AppCentral/io.runtipi/scripts/cloudflare-setup.sh \
   -e your@email.com \
-  -t cf_your_api_token_here \
-  -d yourdomain.com
+  --token-stdin -d yourdomain.com < /path/to/private-token
 ```
 
-3. **Restart** and access apps via `https://app.yourdomain.com`
+3. **Restart from App Central** to reload the persistent configuration.
+   Access apps via `https://app.yourdomain.com` using your configured HTTPS port.
+
+The helper stores the token in `user-config/tipi-compose.yml` (mode `0600`).
+It keeps the package's Traefik and PostgreSQL mounts and refuses to replace
+custom overrides. `--show-config` hides Compose contents. Use `--remove` and
+restart to undo the helper's changes. Revoke old tokens in Cloudflare, especially
+if a previous helper version wrote them to a shared file or log.
 
 ---
 
 ## 🔄 Upgrade Guide
+
+Installation verifies the Runtipi CLI archive against the SHA-256 digest
+bundled for your architecture. A download or checksum failure stops installation
+before extraction. Check the package log and retry with a trusted APK.
 
 ### What's Preserved
 
@@ -296,13 +317,18 @@ Get wildcard SSL certificates without exposing ports 80/443:
 
 ## 🔧 Troubleshooting
 
+Run `scripts/status.sh` or `scripts/check-config.sh` from the installed
+package directory. `scripts/cleanup-docker.sh` **only reports** Docker disk
+usage for the entire NAS. It never deletes images, volumes or networks.
+Verify ownership and backups before manually removing anything.
+
 ### Log Locations
 
 | Log | Path |
 |-----|------|
 | 📦 Package logs | `/share/Docker/RunTipi/logs/package.log` |
 | 🖥️ CLI logs | `/share/Docker/RunTipi/logs/cli.log` |
-| 🌐 Traefik logs | `/share/Docker/RunTipi/traefik/logs/traefik.log` |
+| 🌐 Cloudflare helper's Traefik log | `/share/Docker/RunTipi/traefik/shared/logs/traefik.log` |
 
 ### Health Check
 

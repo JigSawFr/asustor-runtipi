@@ -4,6 +4,19 @@
 
 ---
 
+## [4.13.0.r1] - 2026-12-21
+
+- Back up existing configuration before upgrading, keep the last three complete archives and abort on failure.
+- Respect configured HTTP/HTTPS ports, reject invalid or duplicate ports and avoid recursive ADM notifications.
+- Make Docker cleanup report-only. Protect Cloudflare tokens and backups, keep the persistent PostgreSQL and Traefik mounts and refuse to overwrite custom Compose files.
+- Verify CLI downloads against the published SHA-256 digests for both architectures before extraction.
+- Include shell helpers in the APK and correct package, CLI and log paths. Report service state from Docker.
+- Enforce ShellCheck warnings and errors, test package behavior, preserve the source license and handle package revisions in CI and releases.
+
+## [4.13.0] - 2026-12-20
+
+- Update Runtipi to v4.13.0.
+
 ## [4.7.2] - 2026-02-02
 
 ### 🚀 Runtipi v4.7.2

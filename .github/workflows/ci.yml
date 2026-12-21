@@ -6,6 +6,7 @@ on:
     paths:
       - 'apk/**'
       - 'scripts/**'
+      - 'tests/**'
       - 'build/**'
       - '.github/workflows/**'
   pull_request:
@@ -28,8 +29,11 @@ jobs:
       - name: Lint shell scripts
         run: |
           echo "🔍 Linting scripts..."
-          shellcheck -s sh -e SC2039,SC2155,SC3037,SC3057,SC2086 \
-            apk/CONTROL/*.sh scripts/*.sh 2>&1 || true
+          shellcheck -s sh --severity=warning -e SC2039,SC2155,SC3037,SC3057,SC2086 \
+            apk/CONTROL/*.sh scripts/*.sh
+
+      - name: Test package lifecycle
+        run: sh tests/lifecycle.sh
 
       - name: Check line endings
         run: |

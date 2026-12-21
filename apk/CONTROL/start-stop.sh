@@ -37,7 +37,7 @@ do_start() {
     # Verify CLI exists
     if [ ! -x "$APKG_PKG_DIR/runtipi-cli" ]; then
         log_error "runtipi-cli not found or not executable"
-        notify_admin "Runtipi failed to start: CLI not found"
+        notify_runtipi_admin "Runtipi failed to start: CLI not found"
         exit 1
     fi
     log_info "✓ CLI found"
@@ -61,7 +61,7 @@ do_start() {
         (run_first_start_hook) &
     else
         log_error "Failed to start service"
-        notify_admin "Runtipi failed to start: CLI error"
+        notify_runtipi_admin "Runtipi failed to start: CLI error"
         exit 1
     fi
 }

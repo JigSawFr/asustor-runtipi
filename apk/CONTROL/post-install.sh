@@ -43,7 +43,7 @@ log_info "🔍 CHECK DEPENDENCIES"
 log_info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 log_info "Checking dependencies..."
-for cmd in openssl curl; do
+for cmd in openssl curl sha256sum; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         log_error "$cmd is missing"
         exit 1
@@ -94,27 +94,33 @@ mkdir -p "$APKG_PKG_DIR/bin"
 
 # Extract base version (remove .devN or .rN suffix for dev/revision builds)
 # 4.6.5.dev3 -> 4.6.5, 4.6.5.r1 -> 4.6.5, 4.6.5 -> 4.6.5
-CLI_VERSION=$(echo "$APKG_PKG_VER" | sed 's/\.[dr][ev]*[0-9]*$//')
+CLI_VERSION=$(printf '%s\n' "$APKG_PKG_VER" | sed 's/\.dev[0-9][0-9]*$//;s/\.r[0-9][0-9]*$//')
 
 # Download CLI
 URL="https://github.com/runtipi/runtipi/releases/download/v$CLI_VERSION/$ASSET.tar.gz"
 log_info "📥 Downloading from GitHub..."
 log_info "   URL: $URL"
 
-if ! curl -sL "$URL" -o "$APKG_PKG_DIR/runtipi-cli.tar.gz"; then
+archive=$(mktemp "$APKG_PKG_DIR/runtipi-cli.XXXXXX")
+trap 'rm -f "$archive"' EXIT
+if ! curl -fsSL "$URL" -o "$archive" 2>> "$RUNTIPI_LOG"; then
     log_error "Failed to download CLI"
+    exit 1
+fi
+expected=$(awk -v asset="v$CLI_VERSION/$ASSET.tar.gz" '$2 == asset { print $1 }' "$APKG_PKG_DIR/CONTROL/cli.sha256")
+if ! actual=$(sha256sum < "$archive") || [ "${actual%% *}" != "$expected" ]; then
+    log_error "CLI checksum verification failed for $ASSET v$CLI_VERSION"
     exit 1
 fi
 
 # Extract CLI
 log_info "📦 Extracting CLI..."
-if ! tar -xzf "$APKG_PKG_DIR/runtipi-cli.tar.gz" -C "$APKG_PKG_DIR/"; then
+if ! tar -xzf "$archive" -C "$APKG_PKG_DIR/"; then
     log_error "Failed to extract CLI"
     exit 1
 fi
 
 mv "$APKG_PKG_DIR/$ASSET" "$APKG_PKG_DIR/runtipi-cli"
-rm -f "$APKG_PKG_DIR/runtipi-cli.tar.gz"
 chmod +x "$APKG_PKG_DIR/runtipi-cli"
 log_success "🎯 CLI v${CLI_VERSION} installed"
 
@@ -155,7 +161,8 @@ log_info "━━━━━━━━━━━━━━━━━━━━━━━�
 ENV_FILE="$RUNTIPI_PATH/.env"
 
 # Create .env if it doesn't exist
-[ ! -f "$ENV_FILE" ] && touch "$ENV_FILE"
+(umask 077; touch "$ENV_FILE")
+chmod 600 "$ENV_FILE"
 
 # Variables to always replace on install/upgrade
 FORCE_VARS="TZ TIPI_VERSION DEMO_MODE INTERNAL_IP NODE_ENV"
@@ -253,20 +260,7 @@ TIPI_COMPOSE_FILE="$USER_CONFIG_DIR/tipi-compose.yml"
 if [ ! -f "$TIPI_COMPOSE_FILE" ]; then
     log_info "Creating default tipi-compose.yml..."
     mkdir -p "$USER_CONFIG_DIR"
-    cat > "$TIPI_COMPOSE_FILE" << 'EOF'
-# Custom Docker Compose overrides for ASUSTOR
-# This file mounts Traefik config from the persistent RunTipi path
-services:
-  runtipi-reverse-proxy:
-    volumes:
-      - ${RUNTIPI_TRAEFIK_PATH:-.}/traefik:/etc/traefik
-      - ${RUNTIPI_TRAEFIK_PATH:-.}/traefik/shared:/shared
-      - /etc/localtime:/etc/localtime:ro
-
-  runtipi-db:
-    volumes:
-      - ${RUNTIPI_STATE_PATH:-.}/data/postgres:/var/lib/postgresql/data
-EOF
+    (umask 077; cp "$APKG_PKG_DIR/CONTROL/tipi-compose.yml" "$TIPI_COMPOSE_FILE")
     log_success "tipi-compose.yml created"
 else
     log_info "tipi-compose.yml already exists, keeping existing configuration"
@@ -293,7 +287,7 @@ echo "" >> "$RUNTIPI_LOG"
 log_success "🎉 Post-install completed successfully!"
 log_info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 log_info "📍 Data location: $RUNTIPI_PATH"
-log_info "🌐 Access Runtipi at http://NAS_IP:8880 after starting"
+log_info "🌐 Access Runtipi at http://NAS_IP:$(get_or_default NGINX_PORT 8880) after starting"
 echo "" >> "$RUNTIPI_LOG"
 
 exit 0

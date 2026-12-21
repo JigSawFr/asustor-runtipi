@@ -4,6 +4,7 @@
 # Usage: restore.sh [--file BACKUP] [--list] [--dry-run] [--quiet]
 # ============================================================================
 set -eu
+umask 077
 
 RUNTIPI_PATH="/share/Docker/RunTipi"
 BACKUP_DIR="${RUNTIPI_BACKUP_PATH:-$RUNTIPI_PATH/backup}"
@@ -82,13 +83,24 @@ TS=$(date +%Y%m%d%H%M%S)
 if [ -f "$RUNTIPI_PATH/.env" ]; then
     [ "$QUIET" = false ] && echo "📦 Creating safety backup..."
     mkdir -p "$BACKUP_DIR"
-    cd "$RUNTIPI_PATH"
-    tar czf "$BACKUP_DIR/runtipi-pre-restore-$TS.tar.gz" .env state traefik user-config 2>/dev/null || true
+    safety="$BACKUP_DIR/runtipi-pre-restore-$TS.tar.gz"
+    set -- .env
+    for item in state traefik user-config; do
+        if [ -e "$RUNTIPI_PATH/$item" ]; then set -- "$@" "$item"; fi
+    done
+    if ! tar czf "$safety.tmp" -C "$RUNTIPI_PATH" "$@" || ! mv "$safety.tmp" "$safety"; then
+        rm -f "$safety.tmp"
+        echo "Safety backup failed; restore aborted" >&2
+        exit 1
+    fi
 fi
 
 # Restore
 mkdir -p "$RUNTIPI_PATH"
 if tar xzf "$BACKUP_FILE" -C "$RUNTIPI_PATH" 2>/dev/null; then
+    if [ -f "$RUNTIPI_PATH/user-config/tipi-compose.yml" ]; then
+        chmod 600 "$RUNTIPI_PATH/user-config/tipi-compose.yml"
+    fi
     chmod 600 "$RUNTIPI_PATH/.env" 2>/dev/null || true
     chmod 600 "$RUNTIPI_PATH/state/settings.json" 2>/dev/null || true
     [ "$QUIET" = false ] && echo "✅ Restore completed"

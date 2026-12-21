@@ -1,0 +1,12 @@
+# Custom Docker Compose overrides for ASUSTOR
+# This file mounts Traefik config from the persistent RunTipi path
+services:
+  runtipi-reverse-proxy:
+    volumes:
+      - ${RUNTIPI_TRAEFIK_PATH:-.}/traefik:/etc/traefik
+      - ${RUNTIPI_TRAEFIK_PATH:-.}/traefik/shared:/shared
+      - /etc/localtime:/etc/localtime:ro
+
+  runtipi-db:
+    volumes:
+      - ${RUNTIPI_STATE_PATH:-.}/data/postgres:/var/lib/postgresql/data

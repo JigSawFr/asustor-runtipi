@@ -53,7 +53,7 @@ jobs:
       - name: Update Docker images
         run: |
           echo "🐳 Updating Docker image versions..."
-          python3 build/docker-images.py --update --version "${{ steps.version.outputs.version }}" || true
+          python3 build/docker-images.py --update
           python3 build/docker-images.py --show
 
       - name: Build x86-64 APK

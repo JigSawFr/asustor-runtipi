@@ -66,7 +66,7 @@ log_info "Cleaning up package files..."
 
 # Remove CLI and binaries
 rm -f "$APKG_PKG_DIR/runtipi-cli" 2>/dev/null || true
-rm -rf "$APKG_PKG_DIR/bin" 2>/dev/null || true
+rm -rf "${APKG_PKG_DIR:?}/bin" 2>/dev/null || true
 
 # Remove package config files (not user data)
 rm -f "$APKG_PKG_DIR/.env" 2>/dev/null || true

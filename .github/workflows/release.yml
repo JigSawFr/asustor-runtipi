@@ -128,7 +128,7 @@ jobs:
           name: Runtipi ${{ needs.prepare.outputs.version }} for ASUSTOR
           body_path: release_notes.md
           draft: false
-          prerelease: ${{ github.event.inputs.prerelease || false }}
+          prerelease: ${{ contains(needs.prepare.outputs.version, '.r') || inputs.prerelease || false }}
           files: |
             dist/*.apk
             dist/checksums.sha256

@@ -1,23 +1,8 @@
 #!/bin/sh
 # ============================================================================
-# CLEANUP-DOCKER.SH - Clean unused Docker resources
+# CLEANUP-DOCKER.SH - Report Docker disk usage without affecting other apps
 # ============================================================================
 set -eu
 
-echo "🧹 Docker cleanup started"
-
-echo ""
-echo "Removing unused images..."
-docker image prune -af 2>/dev/null && echo "✅ Images cleaned" || echo "⚠️  Failed"
-
-echo ""
-echo "Removing unused volumes..."
-docker volume prune -f 2>/dev/null && echo "✅ Volumes cleaned" || echo "⚠️  Failed"
-
-echo ""
-echo "Removing unused networks..."
-docker network prune -f 2>/dev/null && echo "✅ Networks cleaned" || echo "⚠️  Failed"
-
-echo ""
-echo "🎉 Cleanup complete"
-exit 0
+echo "Docker disk usage for the entire NAS (report only; nothing will be deleted):"
+docker system df -v

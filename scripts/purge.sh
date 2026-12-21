@@ -6,7 +6,7 @@
 set -eu
 
 RUNTIPI_PATH="/share/Docker/RunTipi"
-PKG_DIR="${APKG_PKG_DIR:-/usr/local/AppCentral/runtipi}"
+PKG_DIR="${APKG_PKG_DIR:-/usr/local/AppCentral/io.runtipi}"
 
 # Safety check
 if [ "$#" -ne 1 ] || [ "$1" != "--yes-i-am-sure" ]; then
@@ -37,11 +37,11 @@ echo "🗑️  Purging Runtipi..."
 
 # Stop service
 if [ -x "$PKG_DIR/runtipi-cli" ]; then
-    "$PKG_DIR/runtipi-cli" stop 2>/dev/null || true
+    (cd "$PKG_DIR" && ./runtipi-cli stop)
 fi
 
 # Remove all data
-rm -rf "$RUNTIPI_PATH"/* 2>/dev/null || true
+rm -rf "${RUNTIPI_PATH:?}"/*
 rm -f "$PKG_DIR/.env" "$PKG_DIR/.env.bak."* 2>/dev/null || true
 rm -f /tmp/runtipi-*.log 2>/dev/null || true
 

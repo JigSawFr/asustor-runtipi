@@ -5,7 +5,7 @@
 set -eu
 
 RUNTIPI_PATH="/share/Docker/RunTipi"
-PKG_DIR="${APKG_PKG_DIR:-/usr/local/AppCentral/runtipi}"
+PKG_DIR="${APKG_PKG_DIR:-/usr/local/AppCentral/io.runtipi}"
 ERRORS=0
 
 echo "🔎 Runtipi Configuration Check"
